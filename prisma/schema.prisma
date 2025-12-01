@@ -1,0 +1,150 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// NextAuth.js Models
+model Account {
+  id                String  @id @default(cuid())
+  userId            String
+  type              String
+  provider          String
+  providerAccountId String
+  refresh_token     String?
+  access_token      String?
+  expires_at        Int?
+  token_type        String?
+  scope             String?
+  id_token          String?
+  session_state     String?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, providerAccountId])
+}
+
+model Session {
+  id           String   @id @default(cuid())
+  sessionToken String   @unique
+  userId       String
+  expires      DateTime
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model User {
+  id            String    @id @default(cuid())
+  name          String?
+  email         String?   @unique
+  emailVerified DateTime?
+  image         String?
+  role          String    @default("user") // admin or user
+  accounts      Account[]
+  sessions      Session[]
+}
+
+model VerificationToken {
+  identifier String
+  token      String   @unique
+  expires    DateTime
+
+  @@unique([identifier, token])
+}
+
+// Peer Review System Models
+model Employee {
+  id         String   @id @default(cuid())
+  name       String
+  email      String   @unique
+  department String?
+  position   String?
+  active     Boolean  @default(true)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  // Relations
+  reviewCyclesAsReviewee ReviewCycle[]     @relation("EmployeeReviewCycles")
+  reviewAssignments      ReviewAssignment[]
+  reviewSummaries        ReviewSummary[]
+}
+
+model ReviewCycle {
+  id         String   @id @default(cuid())
+  employeeId String
+  quarter    String // e.g., "Q1", "Q2", "Q3", "Q4"
+  year       Int
+  startDate  DateTime
+  endDate    DateTime
+  status     String   @default("draft") // draft, active, completed
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  // Relations
+  employee         Employee           @relation("EmployeeReviewCycles", fields: [employeeId], references: [id], onDelete: Cascade)
+  reviewAssignments ReviewAssignment[]
+  reviewSummary    ReviewSummary?
+
+  @@unique([employeeId, quarter, year])
+}
+
+model ReviewAssignment {
+  id             String    @id @default(cuid())
+  reviewCycleId  String
+  reviewerId     String
+  relationshipType String // supervisor, peer, self
+  weight         Float // 0.70 for supervisor, 0.10 for peer/self
+  token          String    @unique // unique token for anonymous form access
+  status         String    @default("pending") // pending, submitted
+  submittedAt    DateTime?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  // Relations
+  reviewCycle     ReviewCycle      @relation(fields: [reviewCycleId], references: [id], onDelete: Cascade)
+  reviewer        Employee         @relation(fields: [reviewerId], references: [id])
+  reviewResponses ReviewResponse[]
+}
+
+model ReviewResponse {
+  id                 String  @id @default(cuid())
+  reviewAssignmentId String
+  category           String // execution, organisation, collaboration, innovation, quality, leadership, professionalism
+  score              Int // 1-10
+  comments           String? // optional feedback
+
+  // Relations
+  reviewAssignment ReviewAssignment @relation(fields: [reviewAssignmentId], references: [id], onDelete: Cascade)
+
+  @@unique([reviewAssignmentId, category])
+}
+
+model ReviewSummary {
+  id                String   @id @default(cuid())
+  reviewCycleId     String   @unique
+  employeeId        String
+
+  // Category average scores (weighted by reviewer type)
+  executionScore        Float
+  organisationScore     Float
+  collaborationScore    Float
+  innovationScore       Float
+  qualityScore          Float
+  leadershipScore       Float
+  professionalismScore  Float
+
+  // Final weighted average
+  finalScore         Float
+
+  calculatedAt       DateTime @default(now())
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  // Relations
+  reviewCycle ReviewCycle @relation(fields: [reviewCycleId], references: [id], onDelete: Cascade)
+  employee    Employee    @relation(fields: [employeeId], references: [id])
+}
